@@ -2,38 +2,340 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Energy Prediction</title>
+
+    <!-- Bootstrap 5 (solo CSS) -->
     <link
         href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
         rel="stylesheet"
         integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB"
         crossorigin="anonymous">
-    <title>Energy Prediction</title>
+
+    <!-- Iconos de Bootstrap -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css"
+        rel="stylesheet"
+        integrity="sha384-CK2SzKma4jA5H/MXDUU7i1TqZlCFaD4T01vtyDFvPlD97JQyS+IsSh1nI2EFbpyk"
+        crossorigin="anonymous">
+
+    <style>
+        /* ===== Paleta de la aplicación ===== */
+        :root {
+            --energy-dark: #0f2a3d;
+            --energy-primary: #0d6e6e;
+            --energy-accent: #f2a900;
+            --energy-bg: #f3f6f8;
+        }
+
+        body {
+            background-color: var(--energy-bg);
+            min-height: 100vh;
+        }
+
+        /* Cabecera */
+        .app-header {
+            background: linear-gradient(135deg, var(--energy-dark), var(--energy-primary));
+            color: #fff;
+        }
+
+        .app-header .bi-lightning-charge-fill {
+            color: var(--energy-accent);
+        }
+
+        /* Botón principal */
+        .btn-energy {
+            background-color: var(--energy-primary);
+            border-color: var(--energy-primary);
+            color: #fff;
+        }
+
+        .btn-energy:hover,
+        .btn-energy:focus-visible {
+            background-color: #0a5757;
+            border-color: #0a5757;
+            color: #fff;
+        }
+
+        .btn-energy:disabled {
+            background-color: #5f8f8f;
+            border-color: #5f8f8f;
+            color: #fff;
+        }
+
+        /* Valor de la predicción */
+        .prediction-value {
+            font-size: clamp(2.75rem, 8vw, 4.5rem);
+            font-weight: 700;
+            color: var(--energy-dark);
+            line-height: 1.1;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-icon {
+            width: 3rem;
+            height: 3rem;
+            border-radius: .75rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            flex-shrink: 0;
+        }
+
+        .stat-icon.primary {
+            background-color: rgba(13, 110, 110, .12);
+            color: var(--energy-primary);
+        }
+
+        .stat-icon.accent {
+            background-color: rgba(242, 169, 0, .18);
+            color: #8a6100;
+        }
+
+        /* Identificadores largos */
+        .trace-id {
+            font-family: var(--bs-font-monospace);
+            font-size: .9rem;
+            word-break: break-all;
+        }
+
+        /* Estado inicial */
+        .empty-state .bi {
+            font-size: 3rem;
+            color: #9db3bf;
+        }
+    </style>
 </head>
-<body class="bg-light">
-<div class="container mt-5">
-    <div class="card shadow-sm p-4">
-        <h1 class="h3 mb-4">
+<body>
+
+<!-- ===== Cabecera ===== -->
+<header class="app-header py-4 mb-4 shadow-sm">
+    <div class="container">
+        <h1 class="h3 mb-1">
+            <i class="bi bi-lightning-charge-fill me-2" aria-hidden="true"></i>
             Predicción de consumo energético
         </h1>
-        <button class="btn btn-primary"
-                onclick="predict()">
-            Solicitar predicción
-        </button>
-        <pre id="result" class="mt-4"></pre>
+        <p class="mb-0 opacity-75">
+            Edificio de la Universidad de Alicante · Datos en tiempo real de KUNNA
+        </p>
     </div>
-</div>
+</header>
+
+<main class="container pb-5">
+
+    <!-- ===== Panel de control ===== -->
+    <section class="card border-0 shadow-sm mb-4" aria-labelledby="control-title">
+        <div class="card-body p-4 d-flex flex-column flex-md-row align-items-md-center gap-3">
+            <div class="flex-grow-1">
+                <h2 id="control-title" class="h5 mb-1">Nueva predicción</h2>
+                <p class="text-body-secondary mb-0">
+                    Obtiene los consumos más recientes y calcula la predicción con el modelo.
+                </p>
+            </div>
+            <button id="predict-btn" type="button" class="btn btn-energy btn-lg px-4">
+                <span id="btn-spinner" class="spinner-border spinner-border-sm me-2 d-none"
+                      aria-hidden="true"></span>
+                <i id="btn-icon" class="bi bi-graph-up-arrow me-2" aria-hidden="true"></i>
+                <span id="btn-text">Solicitar predicción</span>
+            </button>
+        </div>
+    </section>
+
+    <!-- ===== Mensajes de error (se anuncian a lectores de pantalla) ===== -->
+    <div id="error-box" class="alert alert-danger d-flex align-items-start gap-2 d-none" role="alert">
+        <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
+        <div>
+            <strong id="error-title">No se ha podido obtener la predicción</strong>
+            <div id="error-message" class="small"></div>
+        </div>
+    </div>
+
+    <!-- ===== Resultado ===== -->
+    <section aria-labelledby="result-title" aria-live="polite" aria-busy="false" id="result-section">
+        <h2 id="result-title" class="visually-hidden">Resultado</h2>
+
+        <!-- Estado inicial: todavía no hay ninguna predicción -->
+        <div id="empty-state" class="card border-0 shadow-sm empty-state">
+            <div class="card-body text-center py-5">
+                <i class="bi bi-bar-chart-line" aria-hidden="true"></i>
+                <p class="h5 mt-3 mb-1">Todavía no hay ninguna predicción</p>
+                <p class="text-body-secondary mb-0">
+                    Pulsa <strong>Solicitar predicción</strong> para obtener la primera.
+                </p>
+            </div>
+        </div>
+
+        <!-- Resultado de la predicción -->
+        <div id="result" class="row g-4 d-none">
+
+            <!-- Valor de la predicción -->
+            <div class="col-12 col-lg-7">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="stat-icon primary"><i class="bi bi-lightning-charge" aria-hidden="true"></i></span>
+                            <h3 class="h6 text-uppercase text-body-secondary mb-0">Consumo previsto</h3>
+                        </div>
+                        <p id="prediction-value" class="prediction-value mb-0">—</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fecha y hora -->
+            <div class="col-12 col-lg-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <span class="stat-icon accent"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+                            <h3 class="h6 text-uppercase text-body-secondary mb-0">Generada el</h3>
+                        </div>
+                        <p id="prediction-date" class="h4 mb-1">—</p>
+                        <p id="prediction-time" class="text-body-secondary mb-0">—</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trazabilidad -->
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h3 class="h6 text-uppercase text-body-secondary mb-3">
+                            <i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Trazabilidad
+                        </h3>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4 col-lg-3">Identificador de los datos</dt>
+                            <dd class="col-sm-8 col-lg-9"><span id="data-id" class="trace-id">—</span></dd>
+                            <dt class="col-sm-4 col-lg-3">Identificador de la predicción</dt>
+                            <dd class="col-sm-8 col-lg-9 mb-0"><span id="prediction-id" class="trace-id">—</span></dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
 <script>
-    async function predict() {
-        const response = await fetch(
-            "http://localhost:8080/executions",
-            { method: "POST" }
-        );
-        const data = await response.json();
-        document.getElementById("result").textContent =
-            JSON.stringify(data, null, 2);
+    // ===== Configuración =====
+    const EXECUTIONS_URL = "http://localhost:8080/executions";
+
+    // ===== Referencias a los elementos de la página =====
+    const el = {
+        button: document.getElementById("predict-btn"),
+        spinner: document.getElementById("btn-spinner"),
+        icon: document.getElementById("btn-icon"),
+        buttonText: document.getElementById("btn-text"),
+        errorBox: document.getElementById("error-box"),
+        errorMessage: document.getElementById("error-message"),
+        resultSection: document.getElementById("result-section"),
+        emptyState: document.getElementById("empty-state"),
+        result: document.getElementById("result"),
+        predictionValue: document.getElementById("prediction-value"),
+        predictionDate: document.getElementById("prediction-date"),
+        predictionTime: document.getElementById("prediction-time"),
+        dataId: document.getElementById("data-id"),
+        predictionId: document.getElementById("prediction-id")
+    };
+
+    // ===== Formato de los datos =====
+    // Predicción con dos decimales (sin alterar el valor del modelo)
+    const numberFormat = new Intl.NumberFormat(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    // Fecha y hora en la zona horaria local del usuario
+    const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
+    const timeFormat = new Intl.DateTimeFormat(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZoneName: "short"
+    });
+
+    // ===== Estados de la interfaz =====
+    function setLoading(loading) {
+        el.button.disabled = loading;  // evita peticiones simultáneas
+        el.spinner.classList.toggle("d-none", !loading);
+        el.icon.classList.toggle("d-none", loading);
+        el.buttonText.textContent = loading ? "Calculando…" : "Solicitar predicción";
+        el.resultSection.setAttribute("aria-busy", String(loading));
     }
+
+    function showError(message) {
+        el.errorMessage.textContent = message;
+        el.errorBox.classList.remove("d-none");
+    }
+
+    function hideError() {
+        el.errorBox.classList.add("d-none");
+    }
+
+    function showResult(data) {
+        const date = new Date(data.timestamp);
+
+        el.predictionValue.textContent = numberFormat.format(data.prediction);
+        el.predictionDate.textContent = dateFormat.format(date);
+        el.predictionTime.textContent = timeFormat.format(date);
+        el.dataId.textContent = data.dataId;
+        el.predictionId.textContent = data.predictionId;
+
+        el.emptyState.classList.add("d-none");
+        el.result.classList.remove("d-none");
+    }
+
+    // Mensaje comprensible para cada tipo de error HTTP
+    function httpErrorMessage(status, serverMessage) {
+        switch (status) {
+            case 502:
+                return "Uno de los servicios internos no está disponible o ha respondido con un error. Inténtalo de nuevo en unos instantes.";
+            case 504:
+                return "El cálculo ha tardado demasiado. Inténtalo de nuevo más tarde.";
+            case 500:
+                return "Se ha producido un error inesperado en el servidor.";
+            default:
+                return serverMessage || `El servidor ha respondido con el código ${status}.`;
+        }
+    }
+
+    // ===== Petición al orquestador =====
+    async function predict() {
+        hideError();
+        setLoading(true);
+
+        try {
+            const response = await fetch(EXECUTIONS_URL, { method: "POST" });
+
+            let data = null;
+            try {
+                data = await response.json();
+            } catch {
+                // respuesta sin JSON: se trata como error más abajo
+            }
+
+            if (!response.ok) {
+                showError(httpErrorMessage(response.status, data?.message));
+                return;
+            }
+
+            if (!data || typeof data.prediction !== "number") {
+                showError("La respuesta del servidor no tiene el formato esperado.");
+                return;
+            }
+
+            showResult(data);
+
+        } catch (error) {
+            // fetch solo lanza excepción si no hay comunicación con el servidor
+            console.error(error);
+            showError("No se puede conectar con el servidor. Comprueba que el sistema está en marcha.");
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    el.button.addEventListener("click", predict);
 </script>
 </body>
 </html>
