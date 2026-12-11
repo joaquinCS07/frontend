@@ -2,24 +2,38 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+        integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB"
+        crossorigin="anonymous">
     <title>Energy Prediction</title>
 </head>
-<body>
-<h1>Predicción de consumo energético</h1>
-<button onclick="predict()">
-    Solicitar predicción
-</button>
-<pre id="result"></pre>
+<body class="bg-light">
+<div class="container mt-5">
+    <div class="card shadow-sm p-4">
+        <h1 class="h3 mb-4">
+            Predicción de consumo energético
+        </h1>
+        <button class="btn btn-primary"
+                onclick="predict()">
+            Solicitar predicción
+        </button>
+        <pre id="result" class="mt-4"></pre>
+    </div>
+</div>
 <script>
     async function predict() {
         const response = await fetch(
             "http://localhost:8080/executions",
             { method: "POST" }
-);
+        );
         const data = await response.json();
         document.getElementById("result").textContent =
             JSON.stringify(data, null, 2);
-}
+    }
 </script>
 </body>
 </html>
